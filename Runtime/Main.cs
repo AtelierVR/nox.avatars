@@ -7,8 +7,10 @@ using Nox.Avatar;
 using Nox.CCK.Avatars;
 using Nox.CCK.Language;
 using Nox.CCK.Mods.Cores;
+using Nox.CCK.Mods.Events;
 using Nox.CCK.Mods.Initializers;
 using Nox.Assets;
+using Nox.CCK.Network.Assets;
 using Nox.CCK.Utils;
 using Nox.Controllers;
 using Nox.Network;
@@ -34,6 +36,8 @@ namespace Nox.Avatars.Runtime {
 		private LanguagePack _lang;
 		private SettingsHandler[] _settings = Array.Empty<SettingsHandler>();
 		private AvatarCommands _commands;
+		private EventSubscription[] _events = Array.Empty<EventSubscription>();
+		private CancellationTokenSource _avatarCacheContext;
 
 		public static INetworkAPI NetworkAPI
 			=> Instance.CoreAPI.ModAPI
@@ -116,6 +120,16 @@ namespace Nox.Avatars.Runtime {
 				SettingAPI?.Add(setting);
 
 			_commands = new AvatarCommands();
+
+			_events = new EventSubscription[] {
+				api.EventAPI.Subscribe("user_update", OnUserUpdate),
+			};
+
+			var user = api.ModAPI.GetMod("users")
+				?.GetInstance<IUserAPI>()?.Current;
+
+			if (user != null)
+				CacheAvatar(user);
 		}
 
 		private bool OnCheckRequest(IAvatarDescriptor descriptor) {
@@ -131,6 +145,14 @@ namespace Nox.Avatars.Runtime {
 		public void OnDisposeMain() {
 			_commands?.Dispose();
 			_commands = null;
+
+			foreach (var ev in _events)
+				CoreAPI.EventAPI.Unsubscribe(ev);
+			_events = Array.Empty<EventSubscription>();
+
+			_avatarCacheContext?.Cancel();
+			_avatarCacheContext?.Dispose();
+			_avatarCacheContext = null;
 
 			foreach (var setting in _settings)
 				SettingAPI?.Remove(setting.Path);
@@ -252,5 +274,104 @@ namespace Nox.Avatars.Runtime {
 
 		public async UniTask<ISearchResponse> Search(ISearchRequest data)
 			=> await Network.Search(SearchRequest.From(data));
+
+		#region Local Avatar Cache
+
+		/// <summary>
+		/// Keeps the avatar of the session in the configuration. Without a session there is no account to read, so
+		/// the local player falls back on that entry to spawn with its avatar instead of staying on the loading one.
+		/// </summary>
+		private void OnUserUpdate(EventData context) {
+			if (!context.TryGet<ICurrentUser>(0, out var user) || user == null)
+				return;
+			CacheAvatar(user);
+		}
+
+		private static void ClearAvatarConfig() {
+			var config = Config.Load();
+			config.Remove("avatar.hash");
+			config.Remove("avatar.id");
+			config.Save();
+		}
+
+		/// <summary>
+		/// Starts a caching pass for the avatar of <paramref name="user"/> and cancels the previous one: an avatar
+		/// changed while the former is still being resolved or downloaded must not be saved over the new one.
+		/// </summary>
+		private void CacheAvatar(ICurrentUser user) {
+			_avatarCacheContext?.Cancel();
+			_avatarCacheContext?.Dispose();
+			_avatarCacheContext = new CancellationTokenSource();
+			CacheAvatarAsync(user, _avatarCacheContext.Token).Forget();
+		}
+
+		private async UniTask CacheAvatarAsync(ICurrentUser user, CancellationToken token) {
+			var identifier = user.Avatar;
+			if (!identifier.IsValid()) {
+				ClearAvatarConfig();
+				return;
+			}
+
+			var id     = identifier.ToString(user.Server);
+			var config = Config.Load();
+
+			// The entry is already the current avatar and its bundle is still cached: nothing to resolve, and no
+			// network call for a user update that only touched the presence or the display.
+			if (config.Get<string>(new[] { "avatar", "id" }) == id
+				&& HasInCache(config.Get<string>(new[] { "avatar", "hash" })))
+				return;
+
+			IAssetFile asset;
+			try {
+				asset = await ResolveBundle(identifier, token);
+			} catch (OperationCanceledException) {
+				return;
+			} catch (Exception e) {
+				CoreAPI.LoggerAPI.LogWarning($"[Avatar] Failed to resolve the bundle of avatar '{identifier}': {e.Message}");
+				return;
+			}
+
+			if (token.IsCancellationRequested)
+				return;
+
+			if (asset == null || string.IsNullOrEmpty(asset.Url)) {
+				CoreAPI.LoggerAPI.LogWarning($"[Avatar] No compatible bundle for avatar '{identifier}'.");
+				return;
+			}
+
+			var hash = asset.CacheKey();
+			if (string.IsNullOrEmpty(hash)) {
+				CoreAPI.LoggerAPI.LogWarning($"[Avatar] The bundle of avatar '{identifier}' carries no hash.");
+				return;
+			}
+
+			if (!HasInCache(hash)) {
+				try {
+					// A download already running for that bundle is reused by the shared cache, so switching between two
+					// users sharing the same avatar does not download it twice.
+					await DownloadToCache(new IdentifierCache(identifier, asset), token: token).Start();
+				} catch (OperationCanceledException) {
+					return;
+				} catch (Exception e) {
+					CoreAPI.LoggerAPI.LogWarning($"[Avatar] Pre-download failed for avatar '{identifier}': {e.Message}");
+					return;
+				}
+
+				if (!HasInCache(hash)) {
+					CoreAPI.LoggerAPI.LogWarning($"[Avatar] Pre-download of avatar '{identifier}' completed but hash '{hash}' not found in cache.");
+					return;
+				}
+			}
+
+			if (token.IsCancellationRequested)
+				return;
+
+			config = Config.Load();
+			config.Set("avatar.hash", hash);
+			config.Set("avatar.id", id);
+			config.Save();
+		}
+
+		#endregion
 	}
 }

@@ -32,7 +32,8 @@ namespace Nox.Avatars.Runtime {
 					avatar.Bundle = await GlobalAssetBundleManager.LoadFileAsync(
 						path,
 						avatar.CacheId,
-						new Progress<float>(p => progress?.Invoke(p * .25f))
+						new Progress<float>(p => progress?.Invoke(p * .25f)),
+						token
 					);
 
 					progress?.Invoke(.25f);

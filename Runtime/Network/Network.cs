@@ -39,14 +39,12 @@ namespace Nox.Avatars.Runtime.Network {
 			Main.Instance.CoreAPI.EventAPI.Emit("avatar_fetch", avatar);
 		}
 
-		private (string, string) Optimize(Identifier ide) {
-			var crt = Main.UserAPI?.Current?.Server;
-			if (!string.IsNullOrEmpty(crt))
-				return ide.IsLocal(crt)
-					? (ide.ToShortString(false), crt)
-					: (ide.ToShortString(), crt);
-			return (ide.ToShortString(), ide.Server);
-		}
+		/// <summary>
+		/// Id to put on the route and the server to call: through the server of the session when there is one, on the
+		/// server of the avatar itself otherwise (see <see cref="AssetIdentifierExtensions.Optimize"/>).
+		/// </summary>
+		private (string, string) Optimize(Identifier ide)
+			=> ide.Optimize(Main.UserAPI?.Current?.Server);
 
 		/// <summary>Filters of an avatar search, mapped onto the generic collection filters.</summary>
 		private static AssetSearchRequest ToAssetSearchRequest(SearchRequest data)

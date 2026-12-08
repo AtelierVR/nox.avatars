@@ -32,6 +32,7 @@
     "Nox.Avatars.Menus",
     "Nox.CCK.Users",
     "Nox.Terminal",
+    "Nox.CCK.UI",
     "Unity.Animation.Rigging",
     "Unity.TextMeshPro"
   ],

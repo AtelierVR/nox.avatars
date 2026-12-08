@@ -18,6 +18,6 @@ namespace Nox.Avatars.Runtime.Search {
 			=> UniTask.FromResult(ImageSource.FromUrl(Reference.BestImage(4f / 3f)?.Url));
 
 		public void OnClick(int menuId)
-			=> Client.UiAPI?.SendGoto(menuId, AvatarPage.GetStaticKey(), "avatar", Reference);
+			=> Client.UiAPI?.Navigate(menuId, AvatarPage.GetStaticKey(), ("avatar", Reference));
 	}
 }
