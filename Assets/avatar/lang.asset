@@ -177,3 +177,5 @@ MonoBehaviour:
       value: "Avatars"
     - key: radial.parameters
       value: Parameters
+    - key: avatar.no_avatar
+      value: "No avatar"

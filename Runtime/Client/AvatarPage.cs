@@ -43,25 +43,6 @@ namespace Nox.Avatars.Runtime.client {
 			return false;
 		}
 
-
-		static internal IPage OnGotoAction(IMenu menu, object[] context) {
-			if (!T(context, 0, out string type))
-				return null;
-			switch (type) {
-				case "id_server" when T(context, 1, out uint id0) && T(context, 2, out string ser0):
-					return OnPageByIdentifier(menu, context, new Identifier("a", id0, null, ser0));
-				case "identifier" when T(context, 1, out string id2):
-					return OnPageByIdentifier(menu, context, Identifier.Parse(id2));
-				case "identifier" when T(context, 1, out Identifier ai0):
-					return OnPageByIdentifier(menu, context, ai0);
-				case "avatar" when T(context, 1, out IAvatar a0):
-					var asset0 = T(context, 2, out IAssetFile avatarAsset) ? avatarAsset : null;
-					return OnPageByAvatar(menu, context, a0, asset0);
-			}
-
-			return null;
-		}
-
 		private static AvatarPage OnPageByIdentifier(IMenu menu, object[] context, Identifier identifier) {
 			var page = new AvatarPage {
 				MId         = menu.Id,
