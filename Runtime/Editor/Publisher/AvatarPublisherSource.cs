@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
+using Nox.Assets;
 using Nox.Assets.Editor;
 using Nox.Avatars.Editor;
 using Nox.Avatars.Pipeline;
@@ -65,7 +66,7 @@ namespace Nox.Avatars.Runtime.Editor {
 
 		public override uint Release {
 			get {
-				var pinned = AvatarDescriptorHelper.CurrentAvatar?.publishVersion ?? 0;
+				var pinned = AvatarDescriptorHelper.CurrentAvatar?.Attached.GetRelease() ?? 0;
 
 				return pinned != 0 ? pinned : _release;
 			}
@@ -77,7 +78,7 @@ namespace Nox.Avatars.Runtime.Editor {
 				if (!live)
 					return;
 
-				live.publishVersion = value;
+				live.Attached = live.Attached.WithRelease(value);
 				EditorUtility.SetDirty(live);
 			}
 		}
@@ -134,8 +135,7 @@ namespace Nox.Avatars.Runtime.Editor {
 			var live = AvatarDescriptorHelper.Live(descriptor);
 
 			if (live) {
-				live.publishId     = asset.Id;
-				live.publishServer = asset.Server;
+				live.Attached = new Identifier(null, asset.Id, null, asset.Server);
 				EditorUtility.SetDirty(live);
 			}
 
@@ -151,17 +151,17 @@ namespace Nox.Avatars.Runtime.Editor {
 			var descriptor = AvatarDescriptorHelper.CurrentAvatar;
 			var assets     = Nox.Assets.Editor.Editor.Pipeline;
 
-			if (descriptor == null || assets == null || descriptor.publishId == 0)
+			if (descriptor == null || assets == null || descriptor.Attached.NumericId == 0)
 				return false;
 
-			var server = !string.IsNullOrEmpty(descriptor.publishServer)
-				? descriptor.publishServer
-				: UserServer();
+			var server = descriptor.Attached.IsLocal()
+				? UserServer()
+				: descriptor.Attached.Server;
 
 			if (string.IsNullOrEmpty(server))
 				return false;
 
-			var asset = await assets.Fetch<Network.AvatarAsset>(server, Endpoint, descriptor.publishId.ToString());
+			var asset = await assets.Fetch<Network.AvatarAsset>(server, Endpoint, descriptor.Attached.StringId);
 
 			if (asset == null)
 				return false;
@@ -202,8 +202,7 @@ namespace Nox.Avatars.Runtime.Editor {
 			var live = AvatarDescriptorHelper.Live(AvatarDescriptorHelper.CurrentAvatar);
 
 			if (live) {
-				live.publishId     = 0;
-				live.publishServer = string.Empty;
+				live.Attached = Identifier.Invalid;
 				EditorUtility.SetDirty(live);
 			}
 
@@ -230,7 +229,7 @@ namespace Nox.Avatars.Runtime.Editor {
 
 					return asset.IsContributor(user.Identifier) ? null : "You are not a contributor of this avatar.";
 				},
-				PrepareFunc = (request, version) => WritePublishVersion(request, version)
+				PrepareFunc = (request, release) => WriteRelease(request, release)
 			};
 
 		/// <summary>Opens the builder panel of the avatar, as the previous publisher did.</summary>
@@ -276,11 +275,11 @@ namespace Nox.Avatars.Runtime.Editor {
 		}
 
 		/// <summary>Writes the release to the live descriptor before the build reads it.</summary>
-		private static string WritePublishVersion(AssetPublishRequest request, uint release) {
+		private static string WriteRelease(AssetPublishRequest request, uint release) {
 			var live = AvatarDescriptorHelper.Live(request?.State as AvatarDescriptor);
 
 			if (live) {
-				live.publishVersion = release;
+				live.Attached = live.Attached.WithRelease(release);
 				EditorUtility.SetDirty(live);
 			}
 

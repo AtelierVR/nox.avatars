@@ -25,10 +25,7 @@ namespace Nox.Avatars.Runtime.Editor {
 		public override VisualElement CreateInspectorGUI() {
 			var root = Resources.Load<VisualTreeAsset>("AvatarDescriptorEditor").CloneTree();
 
-			BindField(root, "target", nameof(AvatarDescriptor.targetPlatforms));
-			BindField(root, "publishId", nameof(AvatarDescriptor.publishId));
-			BindField(root, "publishServer", nameof(AvatarDescriptor.publishServer));
-			BindField(root, "publishVersion", nameof(AvatarDescriptor.publishVersion));
+			BindField(root, "target", nameof(AvatarDescriptor.targets));
 
 			_modules = root.Q<PropertyField>("modules");
 			_modules.RegisterCallback<GeometryChangedEvent>(_ => LockModules());

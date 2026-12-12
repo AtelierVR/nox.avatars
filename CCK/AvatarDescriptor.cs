@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using Nox.Assets;
 using Nox.Avatars;
 using Nox.CCK.Build;
 using Nox.CCK.Events;
@@ -8,42 +9,52 @@ using UnityEngine;
 using Nox.CCK.Utils;
 
 namespace Nox.CCK.Avatars {
-	public sealed class AvatarDescriptor : MonoBehaviour, IAvatarDescriptor, ICompilable {
+	public sealed class AvatarDescriptor : MonoBehaviour, IAvatarDescriptor, IAssetDescriptor, ICompilable {
+		public string Kind
+			=> "avatar";
+
 		public GameObject Anchor
 			=> gameObject;
 
 		#region Publisher
 
-		#if UNITY_EDITOR
-		/// <summary>
-		/// Clés (<see cref="Platform.Key"/>) des plateformes ciblées, sérialisées : une par variant
-		/// construit et publié.
-		/// </summary>
-		public string[] targetPlatforms = Array.Empty<string>();
+		/// <summary>Identifier the avatar is published under, or <see cref="Identifier.Invalid"/>.</summary>
+		public Identifier Attached {
+			get => string.IsNullOrEmpty(attached)
+				? Identifier.Invalid
+				: Identifier.Parse(attached);
+			set => attached = value.IsValid()
+				? value.ToString()
+				: null;
+		}
+
+		[SerializeField]
+		private string attached = null;
 
 		/// <summary>
-		/// Plateformes que l'avatar publie : un variant (build + fichier) par entrée, dans l'ordre de
-		/// <see cref="PlatformExtensions.All"/>. Vide = plateforme courante, voir <see cref="Compile"/>.
+		/// Keys (<see cref="Platform.Key"/>) of the target platforms, serialized: one per built and
+		/// published variant.
+		/// </summary>
+		public string[] targets = Array.Empty<string>();
+
+		/// <summary>
+		/// Platforms the avatar publishes: one variant (build + file) per entry, in the order of
+		/// <see cref="PlatformExtensions.All"/>. Empty means the current platform, see <see cref="Compile"/>.
 		/// </summary>
 		public Platform[] Targets {
-			get => (targetPlatforms ?? Array.Empty<string>())
+			get => (targets ?? Array.Empty<string>())
 				.Select(key => key.GetPlatformFromName())
 				.Where(platform => platform != Platform.None)
 				.Distinct()
 				.OrderBy(platform => Array.IndexOf(PlatformExtensions.All, platform))
 				.ToArray();
-			set => targetPlatforms = (value ?? Array.Empty<Platform>())
+			set => targets = (value ?? Array.Empty<Platform>())
 				.Where(platform => platform != Platform.None)
 				.Distinct()
 				.OrderBy(platform => Array.IndexOf(PlatformExtensions.All, platform))
 				.Select(platform => platform.Key)
 				.ToArray();
 		}
-
-		public uint     publishId;
-		public string   publishServer;
-		public uint   publishVersion;
-		#endif
 
 		#endregion
 
@@ -107,6 +118,9 @@ namespace Nox.CCK.Avatars {
 			=> Modules.OfType<T>().ToArray();
 
 		IAvatarModule[] IAvatarDescriptor.Modules
+			=> Modules;
+
+		IAssetModule[] IAssetDescriptor<IAssetModule>.Modules
 			=> Modules;
 
 		/// <summary>
