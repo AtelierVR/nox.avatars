@@ -4,15 +4,15 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using Nox.Avatars;
 using Nox.CCK.Build;
+using Nox.CCK.Utils;
 using UnityEngine;
 using Logger = Nox.CCK.Utils.Logger;
 
 namespace Nox.CCK.Avatars {
 	public static class AvatarSetup {
-		private static readonly Type[] IncompatibleComponents = {
+		private static readonly Type[] _incompatibleComponents = {
 			typeof(AudioListener),
 			typeof(Camera),
-			typeof(FlareLayer),
 			typeof(LightProbeGroup),
 			typeof(ReflectionProbe),
 			typeof(Terrain),
@@ -20,7 +20,11 @@ namespace Nox.CCK.Avatars {
 
 		public static Func<IAvatarDescriptor, bool> OnCheckRequest;
 
-		public static async UniTask<bool> Prepare(IRuntimeAvatar avatar, Action<float> progress = null, CancellationToken token = default) {
+		public static async UniTask<bool> Prepare(
+			IRuntimeAvatar avatar,
+			Action<float> progress = null,
+			CancellationToken token = default
+		) {
 			if (avatar == null) {
 				Logger.LogError("Avatar descriptor is null.");
 				return false;
@@ -83,9 +87,8 @@ namespace Nox.CCK.Avatars {
 			progress?.Invoke(0.1f);
 
 			// Disable incompatible components
-			foreach (var type in IncompatibleComponents) {
-				var components = gameObject.GetComponentsInChildren(type, true);
-				foreach (var comp in components)
+			foreach (var type in _incompatibleComponents)
+				foreach (var comp in gameObject.GetComponentsInChildren(type, true))
 					switch (comp) {
 						case Behaviour behaviour:
 							behaviour.enabled = false;
@@ -94,7 +97,6 @@ namespace Nox.CCK.Avatars {
 							renderer.enabled = false;
 							break;
 					}
-			}
 
 			foreach (var skinned in gameObject.GetComponentsInChildren<SkinnedMeshRenderer>(true))
 				skinned.updateWhenOffscreen = false;
@@ -109,7 +111,6 @@ namespace Nox.CCK.Avatars {
 				Logger.LogDebug($"Compiled {e.GetType().Name}");
 				var compileProgress = 0.2f + 0.5f * (i + 1) / l;
 				progress?.Invoke(compileProgress);
-
 			});
 
 			await compiler.Compile(token);
@@ -123,9 +124,11 @@ namespace Nox.CCK.Avatars {
 			Array.Sort(modules, (a, b) => a.Priority.CompareTo(b.Priority));
 
 			// Initialisation des modules en 3 phases : Pre → Init → Post
-			var phases = Enum.GetValues(typeof(AvatarModulePhase)).Cast<AvatarModulePhase>().ToArray();
+			var phases = Enum.GetValues(typeof(AvatarModulePhase))
+				.Cast<AvatarModulePhase>()
+				.ToArray();
 
-			for (var p = 0; p < phases.Length; p++) {
+			for (var p = 0; p < phases.Length; p++)
 				for (var i = 0; i < modules.Length; i++) {
 					if (token.IsCancellationRequested)
 						return false;
@@ -141,59 +144,43 @@ namespace Nox.CCK.Avatars {
 
 					await UniTask.Yield(cancellationToken: token);
 				}
-			}
 
-			SetupColliderLayers(avatar, descriptor);
+			SetupLayers(avatar, descriptor);
 
 			progress?.Invoke(1.0f);
 			return true;
 		}
 
 		/// <summary>
-		/// Replace les colliders de l'avatar sur les bonnes layers physiques : l'avatar local sur
-		/// <c>LocalAvatar</c>, les autres (réseau) sur <c>RemoteAvatar</c>, et les colliders des mains sur
-		/// <c>Hand</c>. Les laisser sur <c>Default</c> les fait interagir avec tout (et notamment le sol du
-		/// joueur local, qui les détecte comme ground). La matrice de collisions décide ensuite de quoi
-		/// l'avatar peut interagir (ex. <c>Hand</c> ↔ <c>HandPlayer</c> désactivé pour la paume locale,
-		/// <c>Hand</c> ↔ <c>Grabbable</c> activé pour la saisie).
+		/// Puts the avatar on its own layer, renderers and colliders alike: <c>LocalAvatar</c> for the avatar of the
+		/// viewer, <c>RemoteAvatar</c> for the others. Colliders left on <c>Default</c> interact with everything (the
+		/// local player ground detects them), and renderers left on <c>Default</c> are drawn by every camera, so a
+		/// camera could not leave the local avatar out of its culling mask. The <c>Hand</c> layer belongs to the
+		/// physical hands of the player, never to the hands of an avatar.
 		/// </summary>
-		private static void SetupColliderLayers(IRuntimeAvatar avatar, IAvatarDescriptor descriptor) {
+		private static void SetupLayers(IRuntimeAvatar avatar, IAvatarDescriptor descriptor) {
 			var anchor = descriptor.Anchor;
 			if (!anchor)
 				return;
 
-			var local = !(avatar.Arguments != null
-				&& avatar.Arguments.TryGetValue("local", out var l) && l is false);
+			var local = avatar.Arguments == null
+    			|| !avatar.Arguments.TryGetValue("local", out var l)
+    			|| l is not false;
 
-			var bodyLayerName = local ? "LocalAvatar" : "RemoteAvatar";
-			if (!Utils.Layers.LayerExists(bodyLayerName))
+			var layerName = local
+				? Layers.LocalAvatar
+				: Layers.RemoteAvatar;
+
+			if (!Layers.LayerExists(layerName))
 				return;
 
-			var bodyLayer = LayerMask.NameToLayer(bodyLayerName);
-			var handLayer = Utils.Layers.LayerExists("Hand")
-				? LayerMask.NameToLayer("Hand")
-				: bodyLayer;
+			foreach (var collider in anchor.GetComponentsInChildren<Collider>(true))
+				if (collider)
+					collider.transform.SetLayer(layerName);
 
-			var animator  = descriptor.Animator;
-			var leftHand  = animator ? animator.GetBoneTransform(HumanBodyBones.LeftHand)  : null;
-			var rightHand = animator ? animator.GetBoneTransform(HumanBodyBones.RightHand) : null;
-
-			foreach (var collider in anchor.GetComponentsInChildren<Collider>(true)) {
-				if (!collider)
-					continue;
-
-				var t = collider.transform;
-
-				// Ne pas toucher à la layer d'un objet qui porte aussi un renderer : elle sert au culling
-				// des caméras. Les colliders de l'avatar sont sur les bones (mains/doigts), sans renderer.
-				if (t.GetComponent<Renderer>())
-					continue;
-
-				var isHand = (leftHand  && (t == leftHand  || t.IsChildOf(leftHand)))
-				          || (rightHand && (t == rightHand || t.IsChildOf(rightHand)));
-
-				t.gameObject.layer = isHand ? handLayer : bodyLayer;
-			}
+			foreach (var renderer in anchor.GetComponentsInChildren<Renderer>(true))
+				if (renderer)
+					renderer.transform.SetLayer(layerName);
 		}
 	}
 }
