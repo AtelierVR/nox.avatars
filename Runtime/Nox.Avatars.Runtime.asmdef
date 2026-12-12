@@ -34,8 +34,7 @@
     "Nox.Terminal",
     "Nox.CCK.UI",
     "Unity.Animation.Rigging",
-    "Unity.TextMeshPro"
-  ],
+    "Unity.TextMeshPro"],
   "includePlatforms": [],
   "excludePlatforms": [],
   "allowUnsafeCode": false,

@@ -6,9 +6,9 @@
     "UniTask",
     "Nox.Avatars",
     "Nox.CCK.Avatars",
+    "Nox.CCK.Assets",
     "Unity.ScriptableBuildPipeline",
-    "Unity.ScriptableBuildPipeline.Editor"
-  ],
+    "Unity.ScriptableBuildPipeline.Editor"],
   "includePlatforms": [
     "Editor"
   ],

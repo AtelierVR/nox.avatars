@@ -5,6 +5,7 @@
         "Nox.CCK",
         "Nox.Avatars",
         "Nox.CCK.Avatars",
+        "Nox.CCK.Assets",
         "Nox.Players",
         "Nox.Entities",
         "Nox.Users",
@@ -21,8 +22,7 @@
         "Nox.Avatars.Parameters",
         "UniTask",
         "Nox.CCK.Network",
-        "Nox.Assets.Editor"
-    ],
+        "Nox.Assets.Editor"],
     "includePlatforms": [
         "Editor"
     ],

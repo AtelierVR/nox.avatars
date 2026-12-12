@@ -7,8 +7,8 @@
         "Nox.Avatars",
         "Nox.Players",
         "Nox.Assets",
-        "UnityEngine.TerrainModule"
-    ],
+        "Nox.CCK.Assets",
+        "UnityEngine.TerrainModule"],
     "includePlatforms": [],
     "excludePlatforms": [],
     "allowUnsafeCode": false,

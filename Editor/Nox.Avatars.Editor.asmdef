@@ -7,9 +7,9 @@
     "Nox.Avatars.Parameters",
     "Nox.Avatars",
     "Nox.CCK.Avatars",
+    "Nox.CCK.Assets",
     "Unity.Animation.Rigging",
-    "Nox.Assets.Editor"
-  ],
+    "Nox.Assets.Editor"],
   "includePlatforms": [
     "Editor"
   ],

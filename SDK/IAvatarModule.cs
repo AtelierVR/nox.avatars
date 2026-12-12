@@ -1,12 +1,13 @@
 using System.Threading;
 using Cysharp.Threading.Tasks;
+using Nox.Assets;
 
 namespace Nox.Avatars {
 	/// <summary>
 	/// Interface for avatar modules,
 	/// which can be used to add additional functionality to avatars.
 	/// </summary>
-	public interface IAvatarModule {
+	public interface IAvatarModule : IAssetModule {
 		/// <summary>
 		/// The priority of the module,
 		/// which determines the order in which modules are initialized.
